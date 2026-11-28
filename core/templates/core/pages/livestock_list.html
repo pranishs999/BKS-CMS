@@ -37,6 +37,10 @@
                         <div class="flex flex-wrap gap-2">
                             <a href="{% url 'core:livestock_entry_detail' animal.id %}" class="px-2.5 py-1 border rounded text-xs hover:bg-slate-100">Detail</a>
                             <a href="{% url 'core:livestock_detail' animal.id %}" class="px-2.5 py-1 border rounded text-xs hover:bg-slate-100">Edit 25 Sections</a>
+                            <form method="post" action="{% url 'core:livestock_delete' animal.id %}" class="inline" onsubmit="return confirm('के तपाईं यो पशु एन्ट्री हटाउन निश्चित हुनुहुन्छ? यसले २५ वटा सम्बन्धित खण्डहरू पनि हटाउनेछ।')">
+                                {% csrf_token %}
+                                <button type="submit" class="px-2.5 py-1 rounded bg-red-600 text-white text-xs">Delete</button>
+                            </form>
                             {% if animal.review_status == "draft" or animal.review_status == "needs_source" or animal.review_status == "needs_rereview" %}
                             <form method="post" action="{% url 'core:livestock_transition' animal.id %}" class="inline">
                                 {% csrf_token %}

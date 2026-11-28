@@ -136,10 +136,16 @@
                 </div>
             </div>
 
-            <div class="mt-6 pt-6 border-t border-slate-200">
-                <a href="{% url 'core:livestock_detail' animal.id %}" class="block px-4 py-2 rounded-xl bg-[#174D36] text-white text-sm font-semibold hover:bg-emerald-900 text-center mb-3">
+            <div class="mt-6 pt-6 border-t border-slate-200 space-y-3">
+                <a href="{% url 'core:livestock_detail' animal.id %}" class="block px-4 py-2 rounded-xl bg-[#174D36] text-white text-sm font-semibold hover:bg-emerald-900 text-center">
                     <i class="fa-solid fa-list-check mr-1"></i>Manage 25 Sections
                 </a>
+                <form method="post" action="{% url 'core:livestock_delete' animal.id %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="w-full px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition" onclick="return confirm('के तपाईं यो पशु एन्ट्री हटाउन निश्चित हुनुहुन्छ? यसले २५ वटा सम्बन्धित खण्डहरू पनि हटाउनेछ।')">
+                        <i class="fa-solid fa-trash-can mr-1"></i>हटाउनुहोस् (Delete)
+                    </button>
+                </form>
             </div>
         </div>
     </div>

@@ -1,0 +1,62 @@
+{% extends "core/base.html" %}
+{% block title %}Delete Livestock • {{ animal.name_en }} • Bakaiya Krishi Saathi Admin{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto">
+    <div class="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex items-center gap-4 mb-6">
+            <div class="w-16 h-16 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
+                <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">Delete Livestock Entry</h1>
+                <p class="text-slate-600 mt-1">This action cannot be undone.</p>
+            </div>
+        </div>
+
+        <div class="bg-red-50 border border-red-200 rounded-xl p-6 mb-6">
+            <h2 class="text-lg font-semibold text-red-900 mb-3">Livestock to be deleted:</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Species (English)</div>
+                    <div class="font-semibold text-slate-900">{{ animal.name_en }}</div>
+                </div>
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Species (Nepali)</div>
+                    <div class="font-semibold text-slate-900">{{ animal.name_ne }}</div>
+                </div>
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Species Code</div>
+                    <div class="font-semibold text-slate-900 font-mono">{{ animal.species_code }}</div>
+                </div>
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Status</div>
+                    <span class="px-3 py-1 rounded-full text-xs font-semibold
+                        {% if animal.is_published %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+                        {{ animal.get_review_status_display }}
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
+            <div class="flex items-start gap-3">
+                <i class="fa-solid fa-circle-exclamation text-amber-600 mt-0.5"></i>
+                <div class="text-sm text-amber-800">
+                    <strong>Warning:</strong> This will permanently delete the livestock entry and all its 25 associated sections.
+                    Any content referencing this livestock may be affected.
+                </div>
+            </div>
+        </div>
+
+        <form method="post" class="flex gap-4">
+            {% csrf_token %}
+            <button type="submit" class="flex-1 px-6 py-3 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 transition">
+                <i class="fa-solid fa-trash-can mr-2"></i>Yes, Delete Permanently
+            </button>
+            <a href="{% url 'core:livestock_entry_detail' animal.id %}" class="flex-1 px-6 py-3 rounded-xl border border-slate-300 text-slate-700 font-semibold text-center hover:bg-slate-50 transition">
+                Cancel
+            </a>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -25,6 +25,11 @@
                 <a href="{% url 'core:helpline_list' %}" class="px-2.5 py-1 rounded hover:bg-emerald-800 {% if request.resolver_match.url_name == 'helpline_list' %}bg-emerald-900/70{% endif %}">Helpline</a>
                 <a href="{% url 'core:farmers_list' %}" class="px-2.5 py-1 rounded hover:bg-emerald-800 {% if request.resolver_match.url_name == 'farmers_list' %}bg-emerald-900/70{% endif %}">Farmers</a>
 
+                <!-- Live Sync (Super Admin only) -->
+                {% if role == "super_admin" %}
+                <a href="{% url 'core:sync_dashboard' %}" class="px-2.5 py-1 rounded hover:bg-emerald-800 {% if request.resolver_match.url_name == 'sync_dashboard' %}bg-emerald-900/70{% endif %}">Live Sync</a>
+                {% endif %}
+
                 <!-- User Management (Super Admin only) -->
                 {% if role == "super_admin" %}
                 <a href="{% url 'core:staff_manager_list' %}" class="px-2.5 py-1 rounded hover:bg-emerald-800 {% if 'staff_manager' in request.resolver_match.url_name %}bg-emerald-900/70{% endif %}">Staff Managers</a>

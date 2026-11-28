@@ -32,6 +32,7 @@ urlpatterns = [
     path("cms/livestock/", views.livestock_list, name="livestock_list"),
     path("cms/livestock/<str:animal_id>/", views.livestock_detail, name="livestock_detail"),
     path("cms/livestock/<str:animal_id>/entry-detail/", views.livestock_entry_detail, name="livestock_entry_detail"),
+    path("cms/livestock/<str:animal_id>/delete/", views.livestock_delete, name="livestock_delete"),
     path("cms/livestock/<str:animal_id>/transition/", views.livestock_transition, name="livestock_transition"),
     
     # Media Library
@@ -75,6 +76,18 @@ urlpatterns = [
     path("cms/profile/", views.my_profile, name="my_profile"),
     path("cms/profile/edit/", views.edit_my_profile, name="edit_my_profile"),
     
+    # Live Sync Dashboard
+    path("cms/sync/", views.sync_dashboard, name="sync_dashboard"),
+    path("cms/sync/trigger/", views.sync_trigger, name="sync_trigger"),
+    path("cms/sync/status/<int:job_id>/", views.sync_status, name="sync_status"),
+    path("cms/sync/record/<str:content_type>/<str:source_id>/", views.sync_record_status, name="sync_record_status"),
+    path("cms/sync/retry/", views.sync_retry_failed, name="sync_retry_failed"),
+    path("cms/sync/resolve/", views.sync_resolve_conflict, name="sync_resolve_conflict"),
+    path("cms/sync/verify/", views.sync_verify, name="sync_verify"),
+    path("cms/sync/history/", views.sync_history, name="sync_history"),
+    path("cms/sync/records/", views.sync_record_list, name="sync_record_list"),
+    path("cms/sync/force/", views.sync_force_record, name="sync_force_record"),
+    
     # Legacy Portal Routes (preserved for compatibility)
     path("accounts/login/", views.legacy_login, name="legacy_login"),
     path("accounts/logout/", views.legacy_logout, name="legacy_logout"),
@@ -88,6 +101,9 @@ urlpatterns = [
     path("guides/", views.legacy_guide_list, name="legacy_guides_list"),
     path("guides/create/", views.legacy_guide_create, name="legacy_guide_create"),
     path("guides/<str:guide_id>/", views.legacy_guide_detail, name="legacy_guide_detail"),
+    path("guides/<str:guide_id>/delete/", views.legacy_guide_delete, name="legacy_guide_delete"),
     path("guides/<str:guide_id>/step/create/", views.legacy_guide_step_create, name="legacy_guide_step_create"),
+    path("guides/<str:guide_id>/step/<int:step_number>/edit/", views.legacy_guide_step_edit, name="legacy_guide_step_edit"),
+    path("guides/<str:guide_id>/step/<int:step_number>/delete/", views.legacy_guide_step_delete, name="legacy_guide_step_delete"),
     path("guides/<str:guide_id>/toggle-publish/", views.legacy_guide_toggle_publish, name="legacy_guide_toggle_publish"),
 ]

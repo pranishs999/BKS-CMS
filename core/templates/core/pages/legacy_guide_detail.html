@@ -31,6 +31,17 @@
                         <span class="text-xs text-slate-400 font-medium">{{ step.title_en }}</span>
                     </div>
                 </div>
+                <div class="flex items-center space-x-2">
+                    <a href="{% url 'core:legacy_guide_step_edit' guide.id step.step_number %}" class="px-2.5 py-1 rounded text-xs font-bold text-agro-700 hover:bg-agro-50 transition">
+                        <i class="fa-solid fa-pen mr-1"></i>सम्पादन
+                    </a>
+                    <form method="post" action="{% url 'core:legacy_guide_step_delete' guide.id step.step_number %}" class="inline" onsubmit="return confirm('के तपाईं यो चरण हटाउन निश्चित हुनुहुन्छ?')">
+                        {% csrf_token %}
+                        <button type="submit" class="px-2.5 py-1 rounded text-xs font-bold text-red-600 hover:bg-red-50 transition">
+                            <i class="fa-solid fa-trash-can mr-1"></i>हटाउनुहोस्
+                        </button>
+                    </form>
+                </div>
             </div>
             <div class="mt-4 text-sm text-slate-700 leading-relaxed">
                 {{ step.content_ne }}

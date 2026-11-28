@@ -1,0 +1,1070 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Live Sync • Bakaiya Krishi Saathi Admin{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Live Sync</h1>
+            <p class="text-sm text-slate-600 mt-1">
+                Monitor and synchronize CMS editorial content with farmer-facing agricultural data tables in Supabase.
+            </p>
+        </div>
+        <div class="flex flex-wrap space-x-2 mt-4 sm:mt-0">
+            <button id="btn-sync-all" class="px-4 py-2 rounded-xl bg-[#174D36] text-white text-sm font-semibold hover:bg-emerald-900 transition" onclick="triggerSync('full')">
+                <i class="fa-solid fa-sync mr-1"></i> Sync All
+            </button>
+            <button id="btn-sync-dryrun" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition" onclick="triggerSync('dry_run')">
+                <i class="fa-solid fa-eye mr-1"></i> Dry Run
+            </button>
+        </div>
+    </div>
+
+    <!-- Connection Status & Auto Sync -->
+    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
+                <div id="connection-indicator" class="w-3 h-3 rounded-full bg-amber-500 animate-pulse"></div>
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Database Connection</div>
+                    <div id="connection-status" class="text-sm font-semibold text-slate-900">Connected</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
+                <i class="fa-solid fa-clock text-slate-400 text-xl"></i>
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Last Successful Sync</div>
+                    <div id="last-sync-time" class="text-sm font-semibold text-slate-900">—</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
+                <i class="fa-solid fa-database text-slate-400 text-xl"></i>
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Last DB Update</div>
+                    <div id="last-db-update" class="text-sm font-semibold text-slate-900">—</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
+                <i class="fa-solid fa-toggle-on text-slate-400 text-xl"></i>
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Auto Sync</div>
+                    <div id="auto-sync-status" class="text-sm font-semibold text-slate-900">
+                        <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Disabled</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Overview Statistics -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-slate-500">Total Source Records</div>
+            <div class="text-3xl font-black text-slate-900 mt-1" id="stat-total-source">{{ stats.total_source }}</div>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-slate-500">Synced</div>
+            <div class="text-3xl font-black text-emerald-700 mt-1" id="stat-synced">{{ stats.total_synced }}</div>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-slate-500">Pending</div>
+            <div class="text-3xl font-black text-amber-700 mt-1" id="stat-pending">{{ stats.total_pending }}</div>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-slate-500">Failed</div>
+            <div class="text-3xl font-black text-red-700 mt-1" id="stat-failed">{{ stats.total_failed }}</div>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-slate-500">Conflicted</div>
+            <div class="text-3xl font-black text-purple-700 mt-1" id="stat-conflicted">{{ stats.total_conflicted }}</div>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-slate-500">Never Synced</div>
+            <div class="text-3xl font-black text-slate-700 mt-1" id="stat-never">{{ stats.total_never_synced }}</div>
+        </div>
+    </div>
+
+    <!-- Module Status Cards -->
+    <div class="space-y-4">
+        <h2 class="text-lg font-bold text-slate-900 uppercase tracking-wider text-slate-500">Module Synchronization Status</h2>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4" id="module-cards">
+            {% for module_key, module in stats.modules.items %}
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm {% if not module.enabled %}opacity-50{% endif %}" data-module="{{ module_key }}">
+                <div class="flex items-start justify-between mb-4">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900 capitalize">{{ module_key }}</h3>
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded-full
+                            {% if module.enabled %}bg-emerald-100 text-emerald-800{% else %}bg-slate-100 text-slate-600{% endif %}">
+                            {% if module.enabled %}Enabled{% else %}Disabled{% endif %}
+                        </span>
+                    </div>
+                    <button class="btn-sync-module px-3 py-1.5 rounded-lg bg-[#174D36] text-white text-xs font-semibold hover:bg-emerald-900 transition" data-module="{{ module_key }}">
+                        <i class="fa-solid fa-sync mr-1"></i> Sync
+                    </button>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <div class="bg-slate-50 p-3 rounded-lg">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Source Published</div>
+                        <div class="text-xl font-bold text-slate-900">{{ module.source_published }}</div>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Synced</div>
+                        <div class="text-xl font-bold text-emerald-700">{{ module.synced }}</div>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Pending</div>
+                        <div class="text-xl font-bold text-amber-700">{{ module.pending }}</div>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Failed</div>
+                        <div class="text-xl font-bold text-red-700">{{ module.failed }}</div>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Conflicted</div>
+                        <div class="text-xl font-bold text-purple-700">{{ module.conflicted }}</div>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Last Sync</div>
+                        <div class="text-sm font-semibold text-slate-900">
+                            {% if module.last_sync_at %}{{ module.last_sync_at|date:"M d, H:i" }}{% else %}Never{% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-200">
+                    <button class="btn-view-records px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition" data-module="{{ module_key }}">
+                        <i class="fa-solid fa-list mr-1"></i> View Records
+                    </button>
+                    {% if module.conflicted > 0 %}
+                    <button class="btn-view-conflicts px-3 py-1.5 rounded-lg border border-purple-300 text-purple-700 text-xs font-semibold hover:bg-purple-50 transition" data-module="{{ module_key }}">
+                        <i class="fa-solid fa-triangle-exclamation mr-1"></i> Conflicts ({{ module.conflicted }})
+                    </button>
+                    {% endif %}
+                    {% if module.failed > 0 %}
+                    <button class="btn-retry-failed px-3 py-1.5 rounded-lg border border-red-300 text-red-700 text-xs font-semibold hover:bg-red-50 transition" data-module="{{ module_key }}">
+                        <i class="fa-solid fa-rotate mr-1"></i> Retry Failed
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Record Synchronization Table -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <h2 class="text-lg font-bold text-slate-900 uppercase tracking-wider text-slate-500">Record Synchronization Status</h2>
+            <div class="flex flex-wrap gap-2">
+                <select id="filter-content-type" class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#174D36]">
+                    <option value="">All Content Types</option>
+                    <option value="crop">Crops</option>
+                    <option value="livestock">Livestock</option>
+                    <option value="helpline">Helpline</option>
+                </select>
+                <select id="filter-sync-status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#174D36]">
+                    <option value="">All Statuses</option>
+                    <option value="synced">Synced</option>
+                    <option value="pending">Pending</option>
+                    <option value="failed">Failed</option>
+                    <option value="conflict">Conflict</option>
+                    <option value="not_published">Not Published</option>
+                    <option value="never_synced">Never Synced</option>
+                </select>
+                <input type="text" id="filter-search" placeholder="Search by ID..." class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#174D36]" />
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left" id="sync-records-table">
+                <thead class="text-xs uppercase text-slate-500 border-b bg-slate-50">
+                    <tr>
+                        <th class="px-4 py-3">Content Title</th>
+                        <th class="px-4 py-3">Type</th>
+                        <th class="px-4 py-3">Source ID</th>
+                        <th class="px-4 py-3">Destination ID</th>
+                        <th class="px-4 py-3">Publication</th>
+                        <th class="px-4 py-3">Sync Status</th>
+                        <th class="px-4 py-3">Last Synced</th>
+                        <th class="px-4 py-3">Last Updated</th>
+                        <th class="px-4 py-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y" id="sync-records-body">
+                    <tr>
+                        <td colspan="9" class="px-4 py-6 text-center text-slate-500">Loading records...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="px-5 py-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4" id="pagination">
+            <div class="text-sm text-slate-600">
+                Showing <span id="pagination-start">0</span>–<span id="pagination-end">0</span> of <span id="pagination-total">0</span> records
+            </div>
+            <div class="flex gap-2">
+                <button id="btn-prev-page" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition" disabled>
+                    <i class="fa-solid fa-chevron-left mr-1"></i> Previous
+                </button>
+                <button id="btn-next-page" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition" disabled>
+                    Next <i class="fa-solid fa-chevron-right ml-1"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Synchronization History -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mt-6">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <h2 class="text-lg font-bold text-slate-900 uppercase tracking-wider text-slate-500">Recent Synchronization History</h2>
+            <div class="flex gap-2">
+                <select id="history-filter-type" class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#174D36]">
+                    <option value="">All Types</option>
+                    <option value="crop">Crops</option>
+                    <option value="livestock">Livestock</option>
+                    <option value="helpline">Helpline</option>
+                </select>
+                <select id="history-filter-result" class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#174D36]">
+                    <option value="">All Results</option>
+                    <option value="success">Success</option>
+                    <option value="failed">Failed</option>
+                    <option value="skipped">Skipped</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="text-xs uppercase text-slate-500 border-b bg-slate-50">
+                    <tr>
+                        <th class="px-4 py-3">Time</th>
+                        <th class="px-4 py-3">Type</th>
+                        <th class="px-4 py-3">Source ID</th>
+                        <th class="px-4 py-3">Operation</th>
+                        <th class="px-4 py-3">Result</th>
+                        <th class="px-4 py-3">Duration</th>
+                        <th class="px-4 py-3">Initiator</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y" id="history-body">
+                    {% for item in recent_history %}
+                    <tr>
+                        <td class="px-4 py-3 text-slate-500">{{ item.created_at|date:"M d, H:i:s" }}</td>
+                        <td class="px-4 py-3 capitalize">{{ item.content_type }}</td>
+                        <td class="px-4 py-3 font-mono text-xs">{{ item.source_id }}</td>
+                        <td class="px-4 py-3">{{ item.operation }}</td>
+                        <td class="px-4 py-3">
+                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold
+                                {% if item.result == 'success' %}bg-emerald-100 text-emerald-800
+                                {% elif item.result == 'failed' %}bg-red-100 text-red-800
+                                {% else %}bg-slate-100 text-slate-800{% endif %}">
+                                {{ item.result }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-slate-600">{{ item.duration_ms }}ms</td>
+                        <td class="px-4 py-3">
+                            {% if item.is_system %}
+                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">System</span>
+                            {% else %}
+                            {{ item.initiated_by__username|default:"—" }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No synchronization history yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modals -->
+<!-- Record Detail Modal -->
+<div id="modal-record-detail" class="fixed inset-0 z-50 hidden overflow-y-auto">
+    <div class="flex min-h-full items-center justify-center p-4">
+        <div class="fixed inset-0 bg-black/50 transition-opacity" onclick="closeModal('modal-record-detail')"></div>
+        <div class="relative bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between p-4 border-b border-slate-200 sticky top-0 bg-white rounded-t-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Record Synchronization Details</h3>
+                <button onclick="closeModal('modal-record-detail')" class="text-slate-500 hover:text-slate-700 text-2xl">&times;</button>
+            </div>
+            <div class="p-4" id="modal-record-content">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Conflict Resolution Modal -->
+<div id="modal-conflict" class="fixed inset-0 z-50 hidden overflow-y-auto">
+    <div class="flex min-h-full items-center justify-center p-4">
+        <div class="fixed inset-0 bg-black/50 transition-opacity" onclick="closeModal('modal-conflict')"></div>
+        <div class="relative bg-white rounded-2xl shadow-xl max-w-2xl w-full">
+            <div class="flex items-center justify-between p-4 border-b border-slate-200">
+                <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-600"></i> Conflict Detected
+                </h3>
+                <button onclick="closeModal('modal-conflict')" class="text-slate-500 hover:text-slate-700 text-2xl">&times;</button>
+            </div>
+            <div class="p-4" id="modal-conflict-content">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sync Progress Modal -->
+<div id="modal-sync-progress" class="fixed inset-0 z-50 hidden overflow-y-auto">
+    <div class="flex min-h-full items-center justify-center p-4">
+        <div class="fixed inset-0 bg-black/50 transition-opacity"></div>
+        <div class="relative bg-white rounded-2xl shadow-xl max-w-md w-full">
+            <div class="flex items-center justify-between p-4 border-b border-slate-200">
+                <h3 class="text-lg font-bold text-slate-900">Synchronization in Progress</h3>
+            </div>
+            <div class="p-6">
+                <div class="text-center mb-6">
+                    <div class="w-16 h-16 border-4 border-slate-200 border-t-[#174D36] rounded-full animate-spin mx-auto mb-4"></div>
+                    <h4 class="text-lg font-semibold text-slate-900" id="progress-title">Starting...</h4>
+                    <p class="text-slate-600 mt-1" id="progress-subtitle">Initializing synchronization</p>
+                </div>
+                <div class="mb-4">
+                    <div class="flex justify-between text-sm mb-1">
+                        <span class="text-slate-600">Progress</span>
+                        <span class="font-semibold" id="progress-percent">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-200 rounded-full h-2">
+                        <div class="bg-[#174D36] h-2 rounded-full transition-all duration-300" id="progress-bar" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="text-sm text-slate-600 space-y-1">
+                    <div class="flex justify-between"><span>Processed</span><span id="progress-processed" class="font-semibold">0</span></div>
+                    <div class="flex justify-between"><span>Successful</span><span id="progress-success" class="font-semibold text-emerald-700">0</span></div>
+                    <div class="flex justify-between"><span>Failed</span><span id="progress-failed" class="font-semibold text-red-700">0</span></div>
+                    <div class="flex justify-between"><span>Conflicted</span><span id="progress-conflict" class="font-semibold text-purple-700">0</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Global state
+    let currentPage = 1;
+    let currentPageSize = 25;
+    let currentFilters = { content_type: '', sync_status: '', search: '' };
+    let syncJobId = null;
+    let progressPollInterval = null;
+
+    // DOM Elements
+    const recordsTableBody = document.getElementById('sync-records-body');
+    const paginationEl = document.getElementById('pagination');
+    const btnPrevPage = document.getElementById('btn-prev-page');
+    const btnNextPage = document.getElementById('btn-next-page');
+    const filterContentType = document.getElementById('filter-content-type');
+    const filterSyncStatus = document.getElementById('filter-sync-status');
+    const filterSearch = document.getElementById('filter-search');
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+        loadRecords();
+        loadDashboardStats();
+        setupEventListeners();
+        startAutoRefresh();
+    });
+
+    function setupEventListeners() {
+        // Filter changes
+        filterContentType.addEventListener('change', applyFilters);
+        filterSyncStatus.addEventListener('change', applyFilters);
+        filterSearch.addEventListener('input', debounce(applyFilters, 300));
+
+        // Pagination
+        btnPrevPage.addEventListener('click', () => changePage(currentPage - 1));
+        btnNextPage.addEventListener('click', () => changePage(currentPage + 1));
+
+        // Module sync buttons
+        document.querySelectorAll('.btn-sync-module').forEach(btn => {
+            btn.addEventListener('click', (e) => triggerSync('module', e.target.dataset.module));
+        });
+
+        // View records buttons
+        document.querySelectorAll('.btn-view-records').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                filterContentType.value = e.target.dataset.module;
+                applyFilters();
+            });
+        });
+
+        // Retry failed buttons
+        document.querySelectorAll('.btn-retry-failed').forEach(btn => {
+            btn.addEventListener('click', (e) => retryFailed(e.target.dataset.module));
+        });
+
+        // View conflicts buttons
+        document.querySelectorAll('.btn-view-conflicts').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                filterContentType.value = e.target.dataset.module;
+                filterSyncStatus.value = 'conflict';
+                applyFilters();
+            });
+        });
+
+        // History filters
+        document.getElementById('history-filter-type').addEventListener('change', loadHistory);
+        document.getElementById('history-filter-result').addEventListener('change', loadHistory);
+
+        // Sync all button
+        document.getElementById('btn-sync-all').addEventListener('click', () => triggerSync('full'));
+        document.getElementById('btn-sync-dryrun').addEventListener('click', () => triggerSync('dry_run'));
+
+        // Modal close buttons
+        document.querySelectorAll('[onclick^="closeModal"]').forEach(btn => {
+            btn.addEventListener('click', (e) => closeModal(e.target.closest('[id^="modal-"]').id));
+        });
+
+        // Click outside modal to close
+        document.querySelectorAll('[id^="modal-"]').forEach(modal => {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) closeModal(modal.id);
+            });
+        });
+    }
+
+    function debounce(func, wait) {
+        let timeout;
+        return function(...args) {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => func.apply(this, args), wait);
+        };
+    }
+
+    // Dashboard Stats
+    async function loadDashboardStats() {
+        try {
+            const response = await fetch('{% url "core:sync_dashboard" %}', {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            // The main page loads stats via template, but we can refresh periodically
+            updateConnectionStatus();
+        } catch (error) {
+            console.error('Failed to load dashboard stats:', error);
+        }
+    }
+
+    async function updateConnectionStatus() {
+        try {
+            const response = await fetch('/healthz');
+            if (response.ok) {
+                document.getElementById('connection-indicator').className = 'w-3 h-3 rounded-full bg-emerald-500';
+                document.getElementById('connection-status').textContent = 'Connected';
+                document.getElementById('connection-status').className = 'text-sm font-semibold text-emerald-700';
+            } else {
+                throw new Error('Health check failed');
+            }
+        } catch (error) {
+            document.getElementById('connection-indicator').className = 'w-3 h-3 rounded-full bg-red-500';
+            document.getElementById('connection-status').textContent = 'Disconnected';
+            document.getElementById('connection-status').className = 'text-sm font-semibold text-red-700';
+        }
+    }
+
+    // Record Loading
+    async function loadRecords() {
+        const params = new URLSearchParams({
+            page: currentPage,
+            page_size: currentPageSize,
+            content_type: currentFilters.content_type,
+            sync_status: currentFilters.sync_status,
+            search: currentFilters.search,
+        });
+
+        try {
+            const response = await fetch(`{% url "core:sync_record_list" %}?${params}`, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const data = await response.json();
+            renderRecords(data.records);
+            updatePagination(data);
+        } catch (error) {
+            console.error('Failed to load records:', error);
+            recordsTableBody.innerHTML = '<tr><td colspan="9" class="px-4 py-6 text-center text-red-600">Failed to load records</td></tr>';
+        }
+    }
+
+    function renderRecords(records) {
+        if (records.length === 0) {
+            recordsTableBody.innerHTML = '<tr><td colspan="9" class="px-4 py-6 text-center text-slate-500">No records found</td></tr>';
+            return;
+        }
+
+        recordsTableBody.innerHTML = records.map(record => `
+            <tr class="hover:bg-slate-50" data-source-id="${record.source_id}" data-content-type="${record.content_type}">
+                <td class="px-4 py-3">
+                    <div class="font-medium text-slate-900">${escapeHtml(record.source_id)}</div>
+                    <div class="text-xs text-slate-500">${record.content_type}</div>
+                </td>
+                <td class="px-4 py-3">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-semibold
+                        {% if record.content_type == 'crop' %}bg-green-100 text-green-800
+                        {% elif record.content_type == 'livestock' %}bg-blue-100 text-blue-800
+                        {% else %}bg-purple-100 text-purple-800{% endif %}">
+                        {{ record.content_type|capfirst }}
+                    </span>
+                </td>
+                <td class="px-4 py-3 font-mono text-xs text-slate-600">${record.source_id}</td>
+                <td class="px-4 py-3 font-mono text-xs text-slate-600">${record.destination_id || '—'}</td>
+                <td class="px-4 py-3">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-semibold
+                        ${record.sync_status === 'synced' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">
+                        ${record.sync_status === 'synced' ? 'Published' : 'Draft/Unpublished'}
+                    </span>
+                </td>
+                <td class="px-4 py-3">
+                    <span class="sync-status-badge px-2 py-0.5 rounded-full text-xs font-semibold
+                        ${getStatusBadgeClass(record.sync_status)}">
+                        ${formatStatus(record.sync_status)}
+                    </span>
+                </td>
+                <td class="px-4 py-3 text-xs text-slate-500">
+                    ${record.last_sync_at ? formatDateTime(record.last_sync_at) : 'Never'}
+                </td>
+                <td class="px-4 py-3 text-xs text-slate-500">${formatDateTime(record.updated_at)}</td>
+                <td class="px-4 py-3">
+                    <div class="flex flex-wrap gap-1">
+                        <button class="btn-view-detail px-2 py-1 rounded text-xs font-semibold text-[#174D36] hover:bg-emerald-50 transition" 
+                                data-source-id="${record.source_id}" data-content-type="${record.content_type}">
+                            <i class="fa-solid fa-eye mr-1"></i>Detail
+                        </button>
+                        ${record.sync_status === 'conflict' ? `
+                            <button class="btn-resolve-conflict px-2 py-1 rounded text-xs font-semibold text-amber-700 hover:bg-amber-50 transition"
+                                    data-source-id="${record.source_id}" data-content-type="${record.content_type}">
+                                <i class="fa-solid fa-handshake mr-1"></i>Resolve
+                            </button>
+                        ` : ''}
+                        ${record.sync_status === 'failed' ? `
+                            <button class="btn-retry-record px-2 py-1 rounded text-xs font-semibold text-red-700 hover:bg-red-50 transition"
+                                    data-source-id="${record.source_id}" data-content-type="${record.content_type}">
+                                <i class="fa-solid fa-rotate mr-1"></i>Retry
+                            </button>
+                        ` : ''}
+                        ${record.sync_status !== 'synced' ? `
+                            <button class="btn-force-sync px-2 py-1 rounded text-xs font-semibold text-[#174D36] hover:bg-emerald-50 transition"
+                                    data-source-id="${record.source_id}" data-content-type="${record.content_type}">
+                                <i class="fa-solid fa-sync mr-1"></i>Sync
+                            </button>
+                        ` : ''}
+                    </div>
+                </td>
+            </tr>
+        `).join('');
+
+        // Add click handlers for new buttons
+        document.querySelectorAll('.btn-view-detail').forEach(btn => {
+            btn.addEventListener('click', (e) => showRecordDetail(e.target.dataset.sourceId, e.target.dataset.contentType));
+        });
+        document.querySelectorAll('.btn-resolve-conflict').forEach(btn => {
+            btn.addEventListener('click', (e) => showConflictResolution(e.target.dataset.sourceId, e.target.dataset.contentType));
+        });
+        document.querySelectorAll('.btn-retry-record').forEach(btn => {
+            btn.addEventListener('click', (e) => retrySingleRecord(e.target.dataset.sourceId, e.target.dataset.contentType));
+        });
+        document.querySelectorAll('.btn-force-sync').forEach(btn => {
+            btn.addEventListener('click', (e) => forceSyncRecord(e.target.dataset.sourceId, e.target.dataset.contentType));
+        });
+    }
+
+    function getStatusBadgeClass(status) {
+        const classes = {
+            'synced': 'bg-emerald-100 text-emerald-800',
+            'pending': 'bg-amber-100 text-amber-800',
+            'failed': 'bg-red-100 text-red-800',
+            'conflict': 'bg-purple-100 text-purple-800',
+            'not_published': 'bg-slate-100 text-slate-800',
+            'never_synced': 'bg-slate-100 text-slate-600',
+        };
+        return classes[status] || 'bg-slate-100 text-slate-600';
+    }
+
+    function formatStatus(status) {
+        return status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+    }
+
+    function formatDateTime(isoString) {
+        if (!isoString) return '—';
+        const date = new Date(isoString);
+        return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    function updatePagination(data) {
+        const start = document.getElementById('pagination-start');
+        const end = document.getElementById('pagination-end');
+        const total = document.getElementById('pagination-total');
+        
+        const startRecord = (currentPage - 1) * currentPageSize + 1;
+        const endRecord = Math.min(currentPage * currentPageSize, data.total);
+        
+        start.textContent = data.total > 0 ? startRecord : 0;
+        end.textContent = endRecord;
+        total.textContent = data.total;
+
+        btnPrevPage.disabled = currentPage <= 1;
+        btnNextPage.disabled = currentPage >= data.total_pages;
+    }
+
+    function changePage(page) {
+        if (page < 1) return;
+        currentPage = page;
+        loadRecords();
+    }
+
+    function applyFilters() {
+        currentFilters = {
+            content_type: filterContentType.value,
+            sync_status: filterSyncStatus.value,
+            search: filterSearch.value,
+        };
+        currentPage = 1;
+        loadRecords();
+    }
+
+    // Record Detail Modal
+    async function showRecordDetail(sourceId, contentType) {
+        try {
+            const response = await fetch(`{% url "core:sync_record_status" "crop" "test" %}`.replace('/crop/test/', `/${contentType}/${sourceId}/`), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const data = await response.json();
+            
+            const content = document.getElementById('modal-record-content');
+            content.innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Content Type</label>
+                        <div class="text-slate-900 capitalize">${data.content_type || contentType}</div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Source ID</label>
+                        <div class="font-mono text-slate-900">${data.source_id || sourceId}</div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Destination ID</label>
+                        <div class="font-mono text-slate-900">${data.destination_id || '—'}</div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Sync Status</label>
+                        <div>
+                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${getStatusBadgeClass(data.sync_status)}">
+                                ${formatStatus(data.sync_status)}
+                            </span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Last Operation</label>
+                        <div class="text-slate-900 capitalize">${data.last_operation || '—'}</div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Last Synced</label>
+                        <div class="text-slate-900">${data.last_sync_at ? formatDateTime(data.last_sync_at) : 'Never'}</div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Source Updated</label>
+                        <div class="text-slate-900">${data.last_source_updated_at ? formatDateTime(data.last_source_updated_at) : '—'}</div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Destination Updated</label>
+                        <div class="text-slate-900">${data.last_destination_updated_at ? formatDateTime(data.last_destination_updated_at) : '—'}</div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Error Count</label>
+                        <div class="text-slate-900">${data.error_count || 0}</div>
+                    </div>
+                    ${data.last_error ? `
+                    <div class="md:col-span-2">
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Last Error</label>
+                        <div class="text-red-700 bg-red-50 p-3 rounded-lg text-sm">${escapeHtml(data.last_error)}</div>
+                    </div>
+                    ` : ''}
+                    ${data.has_conflict ? `
+                    <div class="md:col-span-2">
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Conflict Details</label>
+                        <pre class="bg-amber-50 p-3 rounded-lg text-sm overflow-x-auto">${JSON.stringify(data.conflict_details, null, 2)}</pre>
+                    </div>
+                    ` : ''}
+                </div>
+                <div class="mt-6 pt-4 border-t border-slate-200 flex justify-end gap-2">
+                    <button onclick="closeModal('modal-record-detail')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">Close</button>
+                    ${data.sync_status === 'conflict' ? `
+                    <button onclick="showConflictResolution('${sourceId}', '${contentType}'); closeModal('modal-record-detail');" 
+                            class="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700">
+                        <i class="fa-solid fa-handshake mr-1"></i>Resolve Conflict
+                    </button>
+                    ` : ''}
+                    ${data.sync_status === 'failed' ? `
+                    <button onclick="retrySingleRecord('${sourceId}', '${contentType}'); closeModal('modal-record-detail');" 
+                            class="px-4 py-2 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700">
+                        <i class="fa-solid fa-rotate mr-1"></i>Retry
+                    </button>
+                    ` : ''}
+                    <button onclick="forceSyncRecord('${sourceId}', '${contentType}'); closeModal('modal-record-detail');" 
+                            class="px-4 py-2 rounded-lg bg-[#174D36] text-white font-semibold hover:bg-emerald-900">
+                        <i class="fa-solid fa-sync mr-1"></i>Force Sync
+                    </button>
+                </div>
+            `;
+            
+            document.getElementById('modal-record-detail').classList.remove('hidden');
+        } catch (error) {
+            console.error('Failed to load record detail:', error);
+            alert('Failed to load record details');
+        }
+    }
+
+    // Conflict Resolution Modal
+    async function showConflictResolution(sourceId, contentType) {
+        try {
+            const response = await fetch(`{% url "core:sync_record_status" "crop" "test" %}`.replace('/crop/test/', `/${contentType}/${sourceId}/`), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const data = await response.json();
+            
+            const content = document.getElementById('modal-conflict-content');
+            content.innerHTML = `
+                <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                    <p class="text-sm text-amber-800">
+                        <strong>Conflict detected</strong> between CMS source and farmer-facing destination for 
+                        <strong class="font-mono">${data.source_id}</strong> (${contentType}).
+                    </p>
+                </div>
+                
+                ${data.conflict_details ? `
+                <div class="mb-6">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Conflicting Fields</label>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="text-left text-xs font-bold uppercase text-slate-500 border-b border-slate-200">
+                                    <th class="px-3 py-2">Field</th>
+                                    <th class="px-3 py-2">CMS Source Value</th>
+                                    <th class="px-3 py-2">Destination Value</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200">
+                                ${Object.entries(data.conflict_details).map(([field, values]) => `
+                                <tr>
+                                    <td class="px-3 py-2 font-medium text-slate-900">${field}</td>
+                                    <td class="px-3 py-2 text-slate-700 bg-emerald-50">${JSON.stringify(values.source)}</td>
+                                    <td class="px-3 py-2 text-slate-700 bg-red-50">${JSON.stringify(values.destination)}</td>
+                                </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                ` : ''}
+                
+                <div class="flex gap-3 pt-4 border-t border-slate-200">
+                    <button onclick="closeModal('modal-conflict')" class="flex-1 px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">Cancel</button>
+                    <button onclick="resolveConflict('${data.source_id}', '${contentType}', 'source_wins'); closeModal('modal-conflict');" 
+                            class="flex-1 px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700">
+                        <i class="fa-solid fa-arrow-up mr-1"></i>Use Source (CMS) Version
+                    </button>
+                    <button onclick="resolveConflict('${data.source_id}', '${contentType}', 'destination_wins'); closeModal('modal-conflict');" 
+                            class="flex-1 px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700">
+                        <i class="fa-solid fa-arrow-down mr-1"></i>Keep Destination Version
+                    </button>
+                </div>
+            `;
+            
+            document.getElementById('modal-conflict').classList.remove('hidden');
+        } catch (error) {
+            console.error('Failed to load conflict details:', error);
+            alert('Failed to load conflict details');
+        }
+    }
+
+    async function resolveConflict(sourceId, contentType, resolution) {
+        try {
+            const response = await fetch('{% url "core:sync_resolve_conflict" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ content_type: contentType, source_id: sourceId, resolution })
+            });
+            const result = await response.json();
+            
+            if (result.success) {
+                alert('Conflict resolved successfully');
+                loadRecords();
+            } else {
+                alert('Failed to resolve conflict');
+            }
+        } catch (error) {
+            console.error('Failed to resolve conflict:', error);
+            alert('Failed to resolve conflict');
+        }
+    }
+
+    // Sync Operations
+    async function triggerSync(jobType, module = '') {
+        const dryRun = jobType === 'dry_run';
+        const actualJobType = dryRun ? 'dry_run' : jobType;
+        
+        // Show progress modal
+        document.getElementById('modal-sync-progress').classList.remove('hidden');
+        document.getElementById('progress-title').textContent = 
+            dryRun ? 'Dry Run in Progress' : (jobType === 'full' ? 'Full Synchronization' : `Syncing ${module}`);
+        document.getElementById('progress-subtitle').textContent = 'Initializing...';
+        resetProgress();
+        
+        try {
+            const response = await fetch('{% url "core:sync_trigger" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ job_type: actualJobType, module, dry_run: dryRun })
+            });
+            const result = await response.json();
+            
+            if (!result.success && result.job_id) {
+                // Poll for completion
+                syncJobId = result.job_id;
+                startProgressPolling();
+            } else if (result.success) {
+                updateProgress(100, result);
+                setTimeout(() => {
+                    closeModal('modal-sync-progress');
+                    loadRecords();
+                    loadDashboardStats();
+                }, 1500);
+            } else {
+                throw new Error('Sync failed');
+            }
+        } catch (error) {
+            console.error('Sync failed:', error);
+            alert('Synchronization failed: ' + error.message);
+            closeModal('modal-sync-progress');
+        }
+    }
+
+    function startProgressPolling() {
+        if (progressPollInterval) clearInterval(progressPollInterval);
+        progressPollInterval = setInterval(async () => {
+            try {
+                const response = await fetch(`{% url "core:sync_status" 0 %}`.replace('/0/', `/${syncJobId}/`), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                const job = await response.json();
+                
+                updateProgress(job.progress_percent, job);
+                
+                if (job.is_terminal) {
+                    clearInterval(progressPollInterval);
+                    progressPollInterval = null;
+                    setTimeout(() => {
+                        closeModal('modal-sync-progress');
+                        loadRecords();
+                        loadDashboardStats();
+                    }, 1500);
+                }
+            } catch (error) {
+                console.error('Progress polling failed:', error);
+                clearInterval(progressPollInterval);
+            }
+        }, 1000);
+    }
+
+    function updateProgress(percent, job) {
+        document.getElementById('progress-bar').style.width = percent + '%';
+        document.getElementById('progress-percent').textContent = Math.round(percent) + '%';
+        document.getElementById('progress-processed').textContent = job.processed_records || 0;
+        document.getElementById('progress-success').textContent = job.successful_records || 0;
+        document.getElementById('progress-failed').textContent = job.failed_records || 0;
+        document.getElementById('progress-conflict').textContent = job.conflicted_records || 0;
+        
+        if (job.status === 'running') {
+            document.getElementById('progress-title').textContent = 'Synchronizing...';
+            document.getElementById('progress-subtitle').textContent = `Processed ${job.processed_records} of ${job.total_records} records`;
+        } else if (job.status === 'completed') {
+            document.getElementById('progress-title').textContent = 'Completed';
+            document.getElementById('progress-subtitle').textContent = 
+                `${job.successful_records} successful, ${job.failed_records} failed, ${job.conflicted_records} conflicted`;
+        } else if (job.status === 'failed') {
+            document.getElementById('progress-title').textContent = 'Failed';
+            document.getElementById('progress-subtitle').textContent = job.errors?.[0]?.error || 'Unknown error';
+        }
+    }
+
+    function resetProgress() {
+        document.getElementById('progress-bar').style.width = '0%';
+        document.getElementById('progress-percent').textContent = '0%';
+        document.getElementById('progress-processed').textContent = '0';
+        document.getElementById('progress-success').textContent = '0';
+        document.getElementById('progress-failed').textContent = '0';
+        document.getElementById('progress-conflict').textContent = '0';
+        document.getElementById('progress-title').textContent = 'Starting...';
+        document.getElementById('progress-subtitle').textContent = 'Initializing synchronization';
+    }
+
+    async function retryFailed(module) {
+        if (!confirm(`Retry all failed synchronizations for ${module}?`)) return;
+        
+        try {
+            const response = await fetch('{% url "core:sync_retry_failed" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ content_type: module })
+            });
+            const result = await response.json();
+            
+            if (result.success) {
+                alert(`Retried ${result.retried_count} failed records`);
+                loadRecords();
+            } else {
+                alert('Retry failed');
+            }
+        } catch (error) {
+            alert('Retry failed: ' + error.message);
+        }
+    }
+
+    async function retrySingleRecord(sourceId, contentType) {
+        if (!confirm(`Retry synchronization for this record?`)) return;
+        
+        try {
+            const response = await fetch('{% url "core:sync_force_record" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ content_type: contentType, source_id: sourceId })
+            });
+            const result = await response.json();
+            
+            if (result.success) {
+                alert('Record synchronized successfully');
+                loadRecords();
+            } else {
+                alert('Sync failed: ' + result.error);
+            }
+        } catch (error) {
+            alert('Sync failed: ' + error.message);
+        }
+    }
+
+    async function forceSyncRecord(sourceId, contentType) {
+        try {
+            const response = await fetch('{% url "core:sync_force_record" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ content_type: contentType, source_id: sourceId })
+            });
+            const result = await response.json();
+            
+            if (result.success) {
+                alert('Record synchronized successfully');
+                loadRecords();
+            } else {
+                alert('Sync failed: ' + result.error);
+            }
+        } catch (error) {
+            alert('Sync failed: ' + error.message);
+        }
+    }
+
+    // History Loading
+    async function loadHistory() {
+        const type = document.getElementById('history-filter-type').value;
+        const result = document.getElementById('history-filter-result').value;
+        
+        const params = new URLSearchParams();
+        if (type) params.set('content_type', type);
+        if (result) params.set('result', result);
+        params.set('limit', '50');
+        
+        try {
+            const response = await fetch(`{% url "core:sync_history" %}?${params}`, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const data = await response.json();
+            renderHistory(data.history);
+        } catch (error) {
+            console.error('Failed to load history:', error);
+        }
+    }
+
+    function renderHistory(history) {
+        const tbody = document.getElementById('history-body');
+        if (history.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No history found</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = history.map(item => `
+            <tr>
+                <td class="px-4 py-3 text-slate-500">${formatDateTime(item.created_at)}</td>
+                <td class="px-4 py-3 capitalize">${item.content_type}</td>
+                <td class="px-4 py-3 font-mono text-xs">${item.source_id}</td>
+                <td class="px-4 py-3">${item.operation}</td>
+                <td class="px-4 py-3">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-semibold
+                        ${item.result === 'success' ? 'bg-emerald-100 text-emerald-800' : 
+                          item.result === 'failed' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-800'}">
+                        ${item.result}
+                    </span>
+                </td>
+                <td class="px-4 py-3 text-slate-600">${item.duration_ms}ms</td>
+                <td class="px-4 py-3">
+                    ${item.is_system ? 
+                        '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">System</span>' : 
+                        item.initiated_by__username || '—'}
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    // Modal Management
+    function closeModal(modalId) {
+        document.getElementById(modalId).classList.add('hidden');
+    }
+
+    // Auto-refresh
+    function startAutoRefresh() {
+        setInterval(() => {
+            updateConnectionStatus();
+            // Refresh records every 30 seconds if on first page
+            if (currentPage === 1) {
+                loadRecords();
+            }
+        }, 30000);
+    }
+</script>
+{% endblock %}

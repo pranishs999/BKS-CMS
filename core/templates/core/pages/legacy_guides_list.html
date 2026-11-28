@@ -41,6 +41,12 @@
                 <a href="{% url 'core:legacy_guide_detail' guide.id %}" class="text-xs font-bold text-agro-700 hover:text-agro-800">
                     चरणहरू हेर्नुहोस् तथा व्यवस्थापन →
                 </a>
+                <form method="post" action="{% url 'core:legacy_guide_delete' guide.id %}" class="inline" onsubmit="return confirm('के तपाईं यो निर्देशिका हटाउन निश्चित हुनुहुन्छ? यसले यससँग सम्बन्धित सबै चरणहरू पनि हटाउनेछ।')">
+                    {% csrf_token %}
+                    <button type="submit" class="px-2.5 py-1 rounded text-xs font-bold text-red-600 hover:bg-red-50 transition">
+                        <i class="fa-solid fa-trash-can mr-1"></i>हटाउनुहोस्
+                    </button>
+                </form>
             </div>
         </div>
         {% empty %}

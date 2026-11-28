@@ -178,7 +178,18 @@ def super_admin_dashboard(request):
     active_staff = staff_members.filter(status="active").count()
     suspended_staff = staff_members.filter(status="suspended").count()
 
-    # Content stats
+    # Content stats - wrap unmanaged Supabase tables in try/except
+    total_farmers = total_guides = published_guides = 0
+    try:
+        total_farmers = FarmerProfile.objects.count()
+    except Exception:
+        pass
+    try:
+        total_guides = Guide.objects.count()
+        published_guides = Guide.objects.filter(is_published=True).count()
+    except Exception:
+        pass
+
     context = {
         "role": "super_admin",
         "total_staff_managers": staff_managers.count(),
@@ -187,15 +198,15 @@ def super_admin_dashboard(request):
         "total_staff": staff_members.count(),
         "active_staff": active_staff,
         "suspended_staff": suspended_staff,
-        "total_farmers": FarmerProfile.objects.count(),
+        "total_farmers": total_farmers,
         "total_crops": CropEntry.objects.count(),
         "published_crops": CropEntry.objects.filter(is_published=True).count(),
         "crop_review": CropEntry.objects.filter(review_status="in_review").count(),
         "total_livestock": LivestockEntry.objects.count(),
         "published_livestock": LivestockEntry.objects.filter(is_published=True).count(),
         "livestock_review": LivestockEntry.objects.filter(review_status="in_review").count(),
-        "total_guides": Guide.objects.count(),
-        "published_guides": Guide.objects.filter(is_published=True).count(),
+        "total_guides": total_guides,
+        "published_guides": published_guides,
         "total_media": MediaAsset.objects.count(),
         "total_helpline": HelplineContactEntry.objects.count(),
         "recent_logs": ContentAuditLog.objects.select_related("actor")[:15],
@@ -221,6 +232,13 @@ def staff_manager_dashboard(request):
     team_user_ids = list(team_members.values_list("user_id", flat=True))
     team_user_ids.append(request.user.id)  # Include manager's own content
 
+    team_guides = team_published_guides = 0
+    try:
+        team_guides = Guide.objects.filter(created_by_id__in=team_user_ids).count()
+        team_published_guides = Guide.objects.filter(created_by_id__in=team_user_ids, is_published=True).count()
+    except Exception:
+        pass
+
     context = {
         "role": "staff_manager",
         "total_team_members": team_members.count(),
@@ -230,8 +248,8 @@ def staff_manager_dashboard(request):
         "team_published_crops": CropEntry.objects.filter(created_by_id__in=team_user_ids, is_published=True).count(),
         "team_livestock": LivestockEntry.objects.filter(created_by_id__in=team_user_ids).count(),
         "team_published_livestock": LivestockEntry.objects.filter(created_by_id__in=team_user_ids, is_published=True).count(),
-        "team_guides": Guide.objects.filter(created_by_id__in=team_user_ids).count(),
-        "team_published_guides": Guide.objects.filter(created_by_id__in=team_user_ids, is_published=True).count(),
+        "team_guides": team_guides,
+        "team_published_guides": team_published_guides,
         "team_media": MediaAsset.objects.filter(uploaded_by_id__in=team_user_ids).count(),
         "recent_team_logs": ContentAuditLog.objects.filter(actor_id__in=team_user_ids).select_related("actor")[:15],
         "team_members": team_members.select_related("user")[:10],
@@ -247,6 +265,13 @@ def staff_dashboard(request):
 
     user_id = request.user.id
 
+    my_guides = my_published_guides = 0
+    try:
+        my_guides = Guide.objects.filter(created_by_id=user_id).count()
+        my_published_guides = Guide.objects.filter(created_by_id=user_id, is_published=True).count()
+    except Exception:
+        pass
+
     context = {
         "role": "staff",
         "my_crops": CropEntry.objects.filter(created_by_id=user_id).count(),
@@ -254,8 +279,8 @@ def staff_dashboard(request):
         "my_crops_in_review": CropEntry.objects.filter(created_by_id=user_id, review_status="in_review").count(),
         "my_livestock": LivestockEntry.objects.filter(created_by_id=user_id).count(),
         "my_published_livestock": LivestockEntry.objects.filter(created_by_id=user_id, is_published=True).count(),
-        "my_guides": Guide.objects.filter(created_by_id=user_id).count(),
-        "my_published_guides": Guide.objects.filter(created_by_id=user_id, is_published=True).count(),
+        "my_guides": my_guides,
+        "my_published_guides": my_published_guides,
         "my_media": MediaAsset.objects.filter(uploaded_by_id=user_id).count(),
         "recent_my_logs": ContentAuditLog.objects.filter(actor_id=user_id).select_related("actor")[:15],
         "recent_crops": CropEntry.objects.filter(created_by_id=user_id).order_by("-updated_at")[:5],
@@ -1700,3 +1725,374 @@ def legacy_guide_toggle_publish(request, guide_id: str):
     except Exception as exc:
         messages.error(request, f"स्थिति परिवर्तन गर्न असफल भयो: {exc}")
     return redirect("core:legacy_guides_list")
+
+
+@require_POST
+@login_required
+def legacy_guide_delete(request, guide_id: str):
+    """Delete a legacy guide from unmanaged Supabase `guides` table."""
+    try:
+        guide = get_object_or_404(Guide, id=guide_id)
+        name = guide.title_ne
+        # Check for related steps
+        step_count = guide.steps.count()
+        guide.delete()
+        AdminActivityLog.objects.create(
+            admin_email=request.user.email or request.user.username,
+            action="DELETE_GUIDE",
+            target_type="Guide",
+            target_id=guide_id,
+            details=f"Deleted guide {name} with {step_count} steps",
+        )
+        messages.success(request, f"निर्देशिका '{name}' र यसको {step_count} वटा चरणहरू हटाइयो।")
+    except Exception as exc:
+        messages.error(request, f"निर्देशिका हटाउन असफल भयो: {exc}")
+    return redirect("core:legacy_guides_list")
+
+
+@login_required
+def legacy_guide_step_edit(request, guide_id: str, step_number: int):
+    """Edit a step of a legacy cultivation guide in unmanaged Supabase `guide_steps` table."""
+    guide = None
+    db_error = None
+    try:
+        guide = get_object_or_404(Guide, id=guide_id)
+    except Exception as exc:
+        messages.error(request, f"निर्देशिका फेला परेन: {exc}")
+        return redirect("core:legacy_guides_list")
+
+    try:
+        step = get_object_or_404(GuideStep, guide=guide, step_number=step_number)
+    except Exception:
+        messages.error(request, f"चरण {step_number} फेला परेन।")
+        return redirect("core:legacy_guide_detail", guide_id=guide.id)
+
+    if request.method == "POST":
+        form = LegacyGuideStepForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, "चरण नम्बर, शीर्षक र कार्यविधि अनिवार्य छन्।")
+            return render(
+                request,
+                "core/pages/legacy_guide_step_form.html",
+                {"guide": guide, "step": step, "is_edit": True},
+                status=400,
+            )
+
+        data = form.cleaned_data
+        try:
+            step.step_number = data["step_number"]
+            step.title_ne = data["title_ne"].strip()
+            step.title_en = data["title_en"].strip()
+            step.content_ne = data["content_ne"].strip()
+            step.content_en = data["tips_ne"].strip() if data["tips_ne"] else ""
+            step.tips_ne = data["tips_ne"].strip()
+            step.save()
+            messages.success(request, f"चरण {step_number} सफलतापूर्वक अद्यावधिक भयो।")
+            return redirect("core:legacy_guide_detail", guide_id=guide.id)
+        except Exception as exc:
+            messages.error(request, f"चरण अद्यावधिक गर्न असफल भयो: {exc}")
+
+    return render(
+        request,
+        "core/pages/legacy_guide_step_form.html",
+        {"guide": guide, "step": step, "is_edit": True},
+    )
+
+
+@require_POST
+@login_required
+def legacy_guide_step_delete(request, guide_id: str, step_number: int):
+    """Delete a step from a legacy cultivation guide in unmanaged Supabase `guide_steps` table."""
+    try:
+        guide = get_object_or_404(Guide, id=guide_id)
+        step = get_object_or_404(GuideStep, guide=guide, step_number=step_number)
+        step.delete()
+        # Reorder remaining steps if needed (optional - keep gaps for manual ordering)
+        messages.success(request, f"चरण {step_number} हटाइयो।")
+    except Exception as exc:
+        messages.error(request, f"चरण हटाउन असफल भयो: {exc}")
+    return redirect("core:legacy_guide_detail", guide_id=guide_id)
+
+
+# ============================================================
+# Live Sync Dashboard
+# ============================================================
+
+from .sync_service import SyncService
+from .models_sync import SyncMetadata, SyncJob, SyncHistory, SyncConfiguration
+
+
+def _require_super_admin(request):
+    """Check if user is Super Admin."""
+    if not request.user.is_authenticated:
+        return HttpResponseForbidden("Forbidden: Authentication required.")
+    if not getattr(request.user, "is_superuser", False):
+        profile = getattr(request.user, "cms_profile", None)
+        if not profile or profile.role != "super_admin":
+            return HttpResponseForbidden("Forbidden: Super Admin access required.")
+    return None
+
+
+@cms_role_required()
+def sync_dashboard(request):
+    """Live Sync Dashboard - main view."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    sync_service = SyncService()
+    stats = sync_service.get_dashboard_stats()
+    
+    # Get recent history for display
+    recent_history = SyncHistory.objects.select_related("job").order_by("-created_at")[:20]
+    
+    context = {
+        "stats": stats,
+        "recent_history": recent_history,
+        "page_title": "Live Sync",
+    }
+    return render(request, "core/pages/sync_dashboard.html", context)
+
+
+@cms_role_required()
+@require_POST
+def sync_trigger(request):
+    """Trigger a synchronization job."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    job_type = request.POST.get("job_type", "module")
+    module = request.POST.get("module", "")
+    dry_run = request.POST.get("dry_run") == "true"
+    force = request.POST.get("force") == "true"
+    
+    sync_service = SyncService()
+    job = sync_service.create_job(
+        job_type=job_type,
+        module=module,
+        initiated_by=request.user,
+        dry_run=dry_run,
+        force=force,
+    )
+    
+    # Run synchronously for now (could be async in future)
+    job = sync_service.run_job(job)
+    
+    return JsonResponse({
+        "success": job.status == "completed",
+        "job_id": job.id,
+        "status": job.status,
+        "total_records": job.total_records,
+        "processed_records": job.processed_records,
+        "successful_records": job.successful_records,
+        "failed_records": job.failed_records,
+        "conflicted_records": job.conflicted_records,
+        "errors": job.error_log,
+    })
+
+
+@cms_role_required()
+def sync_status(request, job_id: int):
+    """Get status of a synchronization job."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    try:
+        job = SyncJob.objects.get(id=job_id)
+        return JsonResponse({
+            "job_id": job.id,
+            "status": job.status,
+            "job_type": job.job_type,
+            "module": job.module,
+            "total_records": job.total_records,
+            "processed_records": job.processed_records,
+            "successful_records": job.successful_records,
+            "failed_records": job.failed_records,
+            "conflicted_records": job.conflicted_records,
+            "progress_percent": job.progress_percent,
+            "started_at": job.started_at,
+            "completed_at": job.completed_at,
+            "errors": job.error_log,
+        })
+    except SyncJob.DoesNotExist:
+        return JsonResponse({"error": "Job not found"}, status=404)
+
+
+@cms_role_required()
+def sync_record_status(request, content_type: str, source_id: str):
+    """Get synchronization status for a specific record."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    sync_service = SyncService()
+    status = sync_service.get_record_status(content_type, source_id)
+    
+    if status is None:
+        return JsonResponse({"error": "Record not found"}, status=404)
+    
+    return JsonResponse(status)
+
+
+@cms_role_required()
+@require_POST
+def sync_retry_failed(request):
+    """Retry all failed synchronizations."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    content_type = request.POST.get("content_type")
+    sync_service = SyncService()
+    count = sync_service.retry_failed(content_type)
+    
+    return JsonResponse({
+        "success": True,
+        "retried_count": count,
+    })
+
+
+@cms_role_required()
+@require_POST
+def sync_resolve_conflict(request):
+    """Resolve a synchronization conflict."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    content_type = request.POST.get("content_type")
+    source_id = request.POST.get("source_id")
+    resolution = request.POST.get("resolution", "source_wins")
+    
+    sync_service = SyncService()
+    success = sync_service.resolve_conflict(content_type, source_id, resolution)
+    
+    return JsonResponse({
+        "success": success,
+    })
+
+
+@cms_role_required()
+def sync_verify(request):
+    """Verify synchronization integrity."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    sync_service = SyncService()
+    results = sync_service.verify_sync()
+    
+    return JsonResponse(results)
+
+
+@cms_role_required()
+def sync_history(request):
+    """Get synchronization history with filtering."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    content_type = request.GET.get("content_type")
+    result = request.GET.get("result")
+    limit = int(request.GET.get("limit", 50))
+    
+    history = SyncHistory.objects.select_related("job", "initiated_by").order_by("-created_at")
+    
+    if content_type:
+        history = history.filter(content_type=content_type)
+    if result:
+        history = history.filter(result=result)
+    
+    history = history[:limit]
+    
+    data = list(history.values(
+        "id", "job_id", "content_type", "source_id", "destination_id",
+        "operation", "result", "error_message", "initiated_by__username",
+        "is_system", "duration_ms", "created_at"
+    ))
+    
+    return JsonResponse({"history": data})
+
+
+@cms_role_required()
+def sync_record_list(request):
+    """Get paginated list of synchronization records with filtering."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    content_type = request.GET.get("content_type")
+    sync_status = request.GET.get("sync_status")
+    search = request.GET.get("search", "")
+    page = int(request.GET.get("page", 1))
+    page_size = int(request.GET.get("page_size", 25))
+    
+    queryset = SyncMetadata.objects.all()
+    
+    if content_type:
+        queryset = queryset.filter(content_type=content_type)
+    if sync_status:
+        queryset = queryset.filter(sync_status=sync_status)
+    if search:
+        queryset = queryset.filter(source_id__icontains=search)
+    
+    queryset = queryset.order_by("-updated_at")
+    
+    total = queryset.count()
+    start = (page - 1) * page_size
+    end = start + page_size
+    
+    records = list(queryset[start:end].values(
+        "content_type", "source_id", "destination_id", "sync_status",
+        "last_operation", "last_sync_at", "last_source_updated_at",
+        "last_destination_updated_at", "error_count", "last_error",
+        "has_conflict", "conflict_details", "created_at", "updated_at"
+    ))
+    
+    return JsonResponse({
+        "records": records,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": (total + page_size - 1) // page_size,
+    })
+
+
+@cms_role_required()
+@require_POST
+def sync_force_record(request):
+    """Force synchronization of a specific record."""
+    forbidden = _require_super_admin(request)
+    if forbidden:
+        return forbidden
+    
+    content_type = request.POST.get("content_type")
+    source_id = request.POST.get("source_id")
+    
+    sync_service = SyncService()
+    syncer_class = sync_service.SYNCERS.get(content_type)
+    if not syncer_class:
+        return JsonResponse({"error": "Invalid content type"}, status=400)
+    
+    try:
+        record = syncer_class.source_model.objects.get(id=source_id)
+        syncer = syncer_class(config=SyncConfiguration.get_config())
+        
+        # Force sync by temporarily enabling force
+        original_force = getattr(sync_service.config, 'force', False)
+        sync_service.config.force = True
+        result = syncer.sync_record(record)
+        sync_service.config.force = original_force
+        
+        return JsonResponse({
+            "success": result.success,
+            "source_id": result.source_id,
+            "destination_id": result.destination_id,
+            "operation": result.operation,
+            "changes": result.changes,
+            "error": result.error,
+        })
+    except syncer_class.source_model.DoesNotExist:
+        return JsonResponse({"error": "Source record not found"}, status=404)
