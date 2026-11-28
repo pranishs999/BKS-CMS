@@ -180,8 +180,8 @@ class CropEntry(models.Model):
         SourceDocument, null=True, blank=True, on_delete=models.SET_NULL
     )
     thumbnail_url = models.URLField(blank=True, default="")
-    review_status = models.CharField(max_length=32, choices=WORKFLOW_STATUSES, default="draft")
-    is_published = models.BooleanField(default=False)
+    review_status = models.CharField(max_length=32, choices=WORKFLOW_STATUSES, default="draft", db_index=True)
+    is_published = models.BooleanField(default=False, db_index=True)
     published_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -201,6 +201,9 @@ class CropEntry(models.Model):
 
     class Meta:
         db_table = "cms_cropentry"
+        indexes = [
+            models.Index(fields=["review_status", "is_published"], name="cms_crop_status_pub_idx"),
+        ]
 
     def __str__(self):
         return f"{self.name_en} ({self.review_status})"
@@ -229,8 +232,8 @@ class LivestockEntry(models.Model):
         SourceDocument, null=True, blank=True, on_delete=models.SET_NULL
     )
     thumbnail_url = models.URLField(blank=True, default="")
-    review_status = models.CharField(max_length=32, choices=WORKFLOW_STATUSES, default="draft")
-    is_published = models.BooleanField(default=False)
+    review_status = models.CharField(max_length=32, choices=WORKFLOW_STATUSES, default="draft", db_index=True)
+    is_published = models.BooleanField(default=False, db_index=True)
     published_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -250,6 +253,9 @@ class LivestockEntry(models.Model):
 
     class Meta:
         db_table = "cms_livestockentry"
+        indexes = [
+            models.Index(fields=["review_status", "is_published"], name="cms_livestock_status_pub_idx"),
+        ]
 
     def __str__(self):
         return f"{self.name_en} [{self.species_code}] ({self.review_status})"
@@ -268,14 +274,17 @@ class LivestockSectionContent(models.Model):
     body_en = models.TextField(blank=True, default="")
     is_applicable = models.BooleanField(default=True)
     source_reference = models.CharField(max_length=255, blank=True, default="")
-    review_status = models.CharField(max_length=32, choices=WORKFLOW_STATUSES, default="draft")
-    is_published = models.BooleanField(default=False)
+    review_status = models.CharField(max_length=32, choices=WORKFLOW_STATUSES, default="draft", db_index=True)
+    is_published = models.BooleanField(default=False, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "cms_livestocksectioncontent"
         unique_together = ("animal", "section_number")
         ordering = ["section_number"]
+        indexes = [
+            models.Index(fields=["review_status", "is_published"], name="cms_live_sec_stat_pub_idx"),
+        ]
 
     def __str__(self):
         return f"{self.animal.species_code} §{self.section_number}: {self.title_en}"
@@ -292,12 +301,15 @@ class HelplineContactEntry(models.Model):
     mobile_number = models.CharField(max_length=32)
     email = models.EmailField(blank=True, default="")
     source_reference = models.CharField(max_length=255)
-    is_verified = models.BooleanField(default=False)
-    is_published = models.BooleanField(default=False)
+    is_verified = models.BooleanField(default=False, db_index=True)
+    is_published = models.BooleanField(default=False, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "cms_helplinecontactentry"
+        indexes = [
+            models.Index(fields=["is_verified", "is_published"], name="cms_helpline_ver_pub_idx"),
+        ]
 
     def __str__(self):
         return f"{self.department_en} ({self.mobile_number})"

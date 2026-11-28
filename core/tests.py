@@ -685,6 +685,10 @@ class DatabaseDiagnosticsTests(unittest.TestCase):
         fake_loader.applied_migrations = {("core", "0001_initial")}
         fake_loader.graph.nodes = {("core", "0001_initial"): None}
 
+        # Create a fake psycopg2 module
+        fake_psycopg2 = MagicMock()
+        fake_psycopg2.connect.return_value = fake_pg_conn
+
         with (
             patch("core.db_diagnostics.settings.DATABASES", fake_db),
             patch(
@@ -692,7 +696,7 @@ class DatabaseDiagnosticsTests(unittest.TestCase):
                 return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("54.1.2.3", 5432))],
             ),
             patch("core.db_diagnostics.socket.socket", return_value=fake_sock),
-            patch("core.db_diagnostics.psycopg2.connect", return_value=fake_pg_conn),
+            patch("core.db_diagnostics._get_psycopg2", return_value=fake_psycopg2),
             patch("core.db_diagnostics.connection.cursor", return_value=fake_cursor),
             patch("core.db_diagnostics.MigrationRecorder", return_value=fake_recorder),
             patch("core.db_diagnostics.MigrationLoader", return_value=fake_loader),

@@ -1,6 +1,7 @@
 """
 Django settings for Bakaiya Krishi Saathi Admin CMS project.
 Zero hardcoded database secrets or API credentials; all sensitive values come from environment variables.
+Supabase PostgreSQL is the ONLY database in every environment (local, preview, production).
 """
 
 from pathlib import Path
@@ -320,7 +321,9 @@ if not DEBUG:
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# ---------------------------------------------------------------------------
 # Logging configuration
+# ---------------------------------------------------------------------------
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -333,37 +336,90 @@ LOGGING = {
             "format": "{levelname} {message}",
             "style": "{",
         },
+        "json": {
+            "format": '{"level": "%(levelname)s", "time": "%(asctime)s", "module": "%(module)s", "message": "%(message)s"}',
+            "style": "%",
+        },
+    },
+    "filters": {
+        "require_debug_false": {
+            "()": "django.utils.log.RequireDebugFalse",
+        },
+        "require_debug_true": {
+            "()": "django.utils.log.RequireDebugTrue",
+        },
     },
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "verbose",
+            "filters": ["require_debug_true"],
+        },
+        "console_json": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "filters": ["require_debug_false"],
         },
     },
     "root": {
-        "handlers": ["console"],
+        "handlers": ["console", "console_json"],
         "level": "INFO" if not DEBUG else "DEBUG",
     },
     "loggers": {
         "django": {
-            "handlers": ["console"],
+            "handlers": ["console", "console_json"],
             "level": "INFO",
             "propagate": False,
         },
         "django.request": {
-            "handlers": ["console"],
+            "handlers": ["console", "console_json"],
             "level": "WARNING",
             "propagate": False,
         },
         "django.db.backends": {
-            "handlers": ["console"],
+            "handlers": ["console", "console_json"],
             "level": "WARNING",
             "propagate": False,
         },
         "core": {
-            "handlers": ["console"],
+            "handlers": ["console", "console_json"],
             "level": "INFO",
+            "propagate": False,
+        },
+        "core.security": {
+            "handlers": ["console", "console_json"],
+            "level": "WARNING",
             "propagate": False,
         },
     },
 }
+
+# ---------------------------------------------------------------------------
+# Media Storage (Supabase Storage for production, local for development)
+# ---------------------------------------------------------------------------
+# Vercel's filesystem is ephemeral. Use Supabase Storage in production.
+# Configure these in Vercel dashboard:
+# SUPABASE_URL=https://<project-ref>.supabase.co
+# SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
+# SUPABASE_STORAGE_BUCKET=cms-media (default)
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+SUPABASE_STORAGE_BUCKET = os.environ.get("SUPABASE_STORAGE_BUCKET", "cms-media").strip()
+
+if IS_PRODUCTION and SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+    # Production: Use Supabase Storage via custom storage backend
+    # The custom backend is defined in core/storage.py
+    STORAGES = {
+        "default": {"BACKEND": "core.storage.SupabaseStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+    }
+    MEDIA_URL = f"{SUPABASE_URL.rstrip('/')}/storage/v1/object/public/{SUPABASE_STORAGE_BUCKET}/"
+else:
+    # Development: Local filesystem (ephemeral on Vercel preview, persistent locally)
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+    }
+    MEDIA_URL = "/media/"
+    MEDIA_ROOT = BASE_DIR / "media"

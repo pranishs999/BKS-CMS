@@ -3,17 +3,25 @@
 from __future__ import annotations
 
 import errno
+import importlib
 import ipaddress
 import re
 import socket
 from dataclasses import dataclass, field
 from typing import Any
 
-import psycopg2
 from django.conf import settings
 from django.db import DatabaseError, connection
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
+
+
+def _get_psycopg2():
+    """Lazy import psycopg2 to allow tests to run without it."""
+    try:
+        return importlib.import_module("psycopg2")
+    except ImportError:
+        return None
 
 
 @dataclass
@@ -237,6 +245,15 @@ def _check_tcp(addrs: list[tuple[int, str]], port: int, timeout: float = 5.0) ->
 def _check_postgres_auth(db_cfg: dict[str, Any], timeout: int = 5) -> DiagnosticStep:
     password = db_cfg.get("PASSWORD", "")
     sslmode = (db_cfg.get("OPTIONS") or {}).get("sslmode", "require")
+    psycopg2 = _get_psycopg2()
+    if psycopg2 is None:
+        return DiagnosticStep(
+            name="4. PostgreSQL authentication & SSL",
+            ok=False,
+            category="missing_driver",
+            detail="psycopg2 driver not installed",
+            hint="Install psycopg2-binary to enable PostgreSQL connectivity checks.",
+        )
     try:
         conn = psycopg2.connect(
             dbname=db_cfg.get("NAME", "postgres"),
