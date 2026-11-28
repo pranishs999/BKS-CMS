@@ -6,3 +6,5 @@ venv/
 staticfiles/
 media/
 node_modules/
+.vercel
+.env*

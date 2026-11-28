@@ -673,6 +673,13 @@ def all_staff_list(request):
     if status_filter:
         staff = staff.filter(status=status_filter)
 
+    # Annotate with content counts
+    from django.db.models import Count, Q
+    staff = staff.annotate(
+        crops_count=Count("user__created_crops", filter=Q(user__created_crops__isnull=False)),
+        livestock_count=Count("user__created_animals", filter=Q(user__created_animals__isnull=False)),
+    )
+
     managers = AdminProfile.objects.filter(role="staff_manager", is_active_editor=True)
 
     return render(request, "core/user_management/all_staff_list.html", {

@@ -73,9 +73,8 @@
                         {% if staff.mobile_number %}<div>{{ staff.mobile_number }}</div>{% endif %}
                     </td>
                     <td class="px-4 py-3 text-xs text-slate-600">
-                        <div>Crops: {{ CropEntry.objects.filter(created_by=staff.user).count }}</div>
-                        <div>Livestock: {{ LivestockEntry.objects.filter(created_by=staff.user).count }}</div>
-                        <div>Guides: {{ Guide.objects.filter(created_by=staff.user).count }}</div>
+                        <div>Crops: {{ staff.crops_count }}</div>
+                        <div>Livestock: {{ staff.livestock_count }}</div>
                     </td>
                     <td class="px-4 py-3">
                         <span class="px-2 py-1 rounded-full text-xs font-semibold
