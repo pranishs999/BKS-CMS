@@ -1,13 +1,10 @@
 {
+  "framework": "django",
   "buildCommand": "pip install -r requirements.txt && python manage.py collectstatic --noinput",
-  "outputDirectory": "staticfiles",
-  "devCommand": "python manage.py runserver",
   "installCommand": "pip install -r requirements.txt",
-  "framework": "other",
   "regions": ["iad1"],
   "functions": {
     "config/wsgi.py": {
-      "runtime": "python3.12",
       "maxDuration": 30
     }
   },
@@ -23,10 +20,6 @@
     }
   ],
   "rewrites": [
-    {
-      "source": "/static/(.*)",
-      "destination": "/static/$1"
-    },
     {
       "source": "/(.*)",
       "destination": "config/wsgi.py"
