@@ -1,0 +1,25 @@
+{% comment %}
+Reusable status badge component.
+Usage:
+{% include "core/components/status_badge.html" with status=object.review_status published=object.is_published %}
+Or for simple status:
+{% include "core/components/status_badge.html" with status="published" published=true %}
+{% endcomment %}
+
+{% if published %}
+<span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+    {% if status %}{{ status|title }}{% else %}Published{% endif %}
+</span>
+{% else %}
+<span class="px-3 py-1 rounded-full text-xs font-semibold
+    {% if status == 'published' %}bg-emerald-100 text-emerald-800
+    {% elif status == 'approved' %}bg-blue-100 text-blue-800
+    {% elif status == 'in_review' %}bg-sky-100 text-sky-800
+    {% elif status == 'needs_rereview' %}bg-orange-100 text-orange-800
+    {% elif status == 'draft' %}bg-amber-100 text-amber-800
+    {% elif status == 'needs_source' %}bg-amber-100 text-amber-800
+    {% elif status == 'archived' %}bg-slate-100 text-slate-800
+    {% else %}bg-amber-100 text-amber-800{% endif %}">
+    {{ status|default:"Draft"|title }}
+</span>
+{% endif %}

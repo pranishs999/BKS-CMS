@@ -1083,6 +1083,30 @@ def livestock_entry_detail(request, animal_id: str):
     )
 
 
+@cms_role_required("edit_content")
+def livestock_delete(request, animal_id: str):
+    """Delete a LivestockEntry record with confirmation."""
+    animal = get_object_or_404(LivestockEntry, id=animal_id)
+    if request.method == "POST":
+        animal_name = animal.name_en
+        animal.delete()
+        ContentAuditLog.objects.create(
+            actor=request.user,
+            action="delete_livestock_entry",
+            target_type="livestock_entry",
+            target_id=animal_id,
+            notes=f"Deleted livestock entry {animal_name}",
+            ip_address=get_client_ip(request),
+        )
+        messages.success(request, f"Livestock entry '{animal_name}' deleted.")
+        return redirect("core:livestock_list")
+    return render(
+        request,
+        "core/pages/livestock_delete_confirm.html",
+        {"animal": animal},
+    )
+
+
 @cms_role_required("manage_media")
 def media_asset_detail(request, asset_id: str):
     """Complete detail view for a MediaAsset — all fields displayed."""

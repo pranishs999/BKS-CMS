@@ -1,0 +1,33 @@
+{% comment %}
+Reusable metadata section for detail pages.
+Usage:
+{% include "core/components/metadata_section.html" with metadata_items=items delete_url="core:delete_view" object_id=object.id delete_confirm_msg="Are you sure?" %}
+metadata_items should be a list of dicts: {label, value, value_html}
+{% endcomment %}
+
+<div class="lg:col-span-1 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+    <h2 class="text-lg font-bold text-slate-900 uppercase tracking-wider text-slate-500 mb-6">Status & Metadata</h2>
+    <div class="space-y-4">
+        {% for item in metadata_items %}
+        <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">{{ item.label }}</div>
+            {% if item.value_html %}
+            <div class="text-slate-700">{{ item.value_html|safe }}</div>
+            {% else %}
+            <div class="text-slate-700">{{ item.value|default:"—" }}</div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if delete_url and object_id %}
+    <div class="mt-6 pt-6 border-t border-slate-200">
+        <form method="post" action="{% url delete_url object_id %}" class="inline">
+            {% csrf_token %}
+            <button type="submit" class="w-full px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition" onclick="return confirm('{{ delete_confirm_msg|default:"Are you sure you want to delete this record?" }}')">
+                <i class="fa-solid fa-trash-can mr-1"></i>Delete
+            </button>
+        </form>
+    </div>
+    {% endif %}
+</div>
