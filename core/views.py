@@ -701,8 +701,20 @@ def my_profile(request):
         messages.error(request, "Profile not found.")
         return redirect("core:dashboard")
 
+    # Pre-compute team stats for staff managers
+    team_total = 0
+    team_active = 0
+    team_suspended = 0
+    if profile.role == "staff_manager":
+        team_total = profile.managed_staff.count()
+        team_active = profile.managed_staff.filter(status="active").count()
+        team_suspended = profile.managed_staff.filter(status="suspended").count()
+
     return render(request, "core/user_management/my_profile.html", {
         "profile": profile,
+        "team_total": team_total,
+        "team_active": team_active,
+        "team_suspended": team_suspended,
     })
 
 

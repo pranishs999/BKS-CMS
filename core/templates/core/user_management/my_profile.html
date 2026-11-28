@@ -94,15 +94,15 @@
             <h3 class="text-lg font-semibold text-slate-900 mb-3">Team Summary</h3>
             <div class="grid grid-cols-3 gap-4">
                 <div class="bg-slate-50 p-4 rounded-lg text-center">
-                    <div class="text-2xl font-bold text-slate-900">{{ profile.managed_staff.count }}</div>
+                    <div class="text-2xl font-bold text-slate-900">{{ team_total }}</div>
                     <div class="text-xs text-slate-500">Team Members</div>
                 </div>
                 <div class="bg-slate-50 p-4 rounded-lg text-center">
-                    <div class="text-2xl font-bold text-emerald-800">{{ profile.managed_staff.filter(status='active').count }}</div>
+                    <div class="text-2xl font-bold text-emerald-800">{{ team_active }}</div>
                     <div class="text-xs text-slate-500">Active</div>
                 </div>
                 <div class="bg-slate-50 p-4 rounded-lg text-center">
-                    <div class="text-2xl font-bold text-amber-800">{{ profile.managed_staff.filter(status='suspended').count }}</div>
+                    <div class="text-2xl font-bold text-amber-800">{{ team_suspended }}</div>
                     <div class="text-xs text-slate-500">Suspended</div>
                 </div>
             </div>
